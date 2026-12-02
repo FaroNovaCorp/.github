@@ -48,7 +48,7 @@
 | F5.2 | Política «Require lockfile» en Evaluate (org) | 27-nov | Completada · política de Actions 18025, Evaluate, 18 repos por `repository_id`; informe SHP4 |
 | F5.3a | `verificar-acciones` lee `actions.lock` (choque A, opción a · D-3713) | 27-nov | Completada · PR de la rama `feat/shp5-p-1047-check-lee-lockfile`; informe SHP5. No rige hasta F5.3b |
 | F5.3b | Owner (David o Raúl) mueve el `sha` del ruleset 28092239 al merge de F5.3a; prueba en vivo | antes del 1-dic | Completada · `sha` en 403206c (30-nov 17:55 COT). Prueba negativa en vivo (#14/#15 con la regla) sin repetir |
-| F5.3c | Onboarding: `actions.lock` por repo, `.github` primero; 18 repos | 1-dic a 5-dic | En curso · 17 de 18 en `main` (2-dic, SHP6, informe `scratch/maestra-28jul-coord/reportes/SHP6-lockfiles-repo-por-repo.md`). Falta prueba-runner-propio#6 (sin cola, D-4003). Abiertos: defensa 2 y workflow `verify` |
+| F5.3c | Onboarding: `actions.lock` por repo, `.github` primero; 18 repos | 1-dic a 5-dic | En curso · 18 de 18 en `main` (2-dic, SHP6, informe `scratch/maestra-28jul-coord/reportes/SHP6-lockfiles-repo-por-repo.md`). Para cerrar la fase faltan la defensa 2 y el workflow `verify` |
 | F5.4 | «Require lockfile» a Active | 12-dic | Pendiente |
 
 Archivos:
@@ -90,7 +90,7 @@ Cabos sueltos (2-dic, F5.3c):
 - Llamadores de `secret-scan` y `dependabot-automerge` subidos a `.github@59c2cfc` (primer commit con lockfile). Los reusables solo cambiaron en `uses:` y un comentario.
 - Tests propios que exigían SHA de 40 hex o `./` en `uses:` (agente-de-monitoreo, consola-de-alertas, recursos-compartidos) se adaptaron: fijada = SHA o `@ref` con entrada en `actions.lock`. Otro repo con un guarda así rompe en su próximo PR de workflows.
 - `ensayo-identidad-app` volvió a `QUEUE_REPOS` de `block-direct-merge.sh` (recursos-compartidos#1513): su ruleset tiene `merge_queue`.
-- prueba-runner-propio#6: sus 6 jobs piden el runner `faronova-emergencia`, que no existe; el repo no exige checks. Merge sin cola con la palabra de David (D-4003, head `ce45bef0819693a57cf9175cc3dc45b8c654f2e6`).
+- prueba-runner-propio#6: sus 6 jobs piden el runner `faronova-emergencia`, que no existe; el repo no exige checks. Mergeado sin cola con la palabra de David (D-4003, head `ce45bef0819693a57cf9175cc3dc45b8c654f2e6`; merge `c656f9e`, 2-dic 17:32Z). Último repo incorporado.
 - Sin Dependabot de Actions: `ensayo-migraciones`, `prueba-runner-propio`, `ensayo-identidad-app`; nadie regenera sus lockfiles (SHP3 § D).
 - PRs de Dependabot abiertos sobre workflows chocan con el lockfile: `@dependabot rebase` y verificar que regenera `actions.lock`. Sigue sin probar.
 - F5.4 (12-dic): 7 días de Policy insights sin «would block», contados desde el último repo incorporado.
