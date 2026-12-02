@@ -94,6 +94,10 @@ Cabos sueltos (2-dic, F5.3c):
 - Sin Dependabot de Actions: `ensayo-migraciones`, `prueba-runner-propio`, `ensayo-identidad-app`; nadie regenera sus lockfiles (SHP3 § D).
 - PRs de Dependabot abiertos sobre workflows chocan con el lockfile: `@dependabot rebase` y verificar que regenera `actions.lock`. Sigue sin probar.
 - F5.4 (12-dic): 7 días de Policy insights sin «would block», contados desde el último repo incorporado.
+- Menores de la revisión N2 (F×G < 5; sin tarea: se limpian en el próximo PR que toque esos archivos):
+  - Comentarios que aún dicen «pin a SHA» o citan el pin viejo (`.github#22`, P-385) en los llamadores `secret-scan.yml` y `dependabot-automerge.yml` de los repos, y `.github/dependabot.yml:8` de `infra-cuenta`.
+  - `agente-de-monitoreo` y `consola-de-alertas`: sus guardas nuevos no cruzan la sección `workflows:` del lockfile ni aceptan `$/`; `tests/scripts/test_deploy_dispatch_ref_ancestro.py:323` busca `startswith("./")` y fallaría si `./_workflow-ref` pasa a `$/`.
+  - `recursos-compartidos` `docs-rebuild-semanal.yml:68`: el comentario nombra `upload-artifact`, que ya no se usa (previo a F5.3c).
 
 ## Contexto
 
