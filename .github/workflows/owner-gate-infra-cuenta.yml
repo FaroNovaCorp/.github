@@ -25,9 +25,9 @@ name: owner-gate-obligatorio
 #   del archivo (M1: corrió con `branches` que no casaban) y lo corre en infra-cuenta.
 # - Repo, evento o base distintos de infra-cuenta · `pull_request` · `main` → falla cerrado.
 # - Deriva: los pasos son copia de los de `owner-gate.yml` de main. Un paso fija su huella (desde
-#   `jobs:`, sin comentarios, líneas vacías ni la del rol); si main cambia esos pasos, rojo hasta
-#   actualizar este archivo y mover el sha (runbook, § F4). Un subcomando o argumento que ya no
-#   existe en el script también da rojo.
+#   `jobs:`, sin comentarios, líneas vacías ni la del rol) y exige que antes de `jobs:` solo haya
+#   `name`, `on`, `concurrency` y `permissions` (un `env:` o `defaults:` cambiaría los pasos sin
+#   cambiar la huella). Si no, rojo hasta actualizar este archivo y mover el sha (runbook, § F4).
 # - Acciones por tag con su entrada en `actions.lock` (convención de este repo, `gh actions-lock`).
 #   Sin medir qué lockfile lee la corrida obligatoria: antes de «Require lockfile» en Active, Policy
 #   insights sin «would block» de este workflow (runbook, § F4).
@@ -74,13 +74,23 @@ jobs:
           persist-credentials: false
 
       # Huella de los pasos de `owner-gate.yml` de main (desde `jobs:`, sin comentarios, líneas
-      # vacías ni la línea del rol). Distinta → main cambió lo que este archivo copia: rojo.
+      # vacías ni la línea exacta del rol), y antes de `jobs:` solo `name`, `on`, `concurrency` y
+      # `permissions`. Distinta u otra clave → main cambió lo que este archivo copia: rojo.
       - name: Deriva frente a owner-gate.yml de main (fail-closed)
         env:
           ESPERADA: 46378f7388359ec2d5c8db7eb6531553825778bcdf9e0bdf66cb1d416082fc10
         run: |
           set -euo pipefail
-          ACTUAL="$(python3 -I -c 'import hashlib,sys; l=open(sys.argv[1],encoding="utf-8").read().splitlines(); l=l[l.index("jobs:"):]; u=[x for x in l if x.strip() and not x.lstrip().startswith("#") and "role-to-assume:" not in x]; print(hashlib.sha256("\n".join(u).encode()).hexdigest())' .github/workflows/owner-gate.yml)"
+          ACTUAL="$(python3 -I -c 'import hashlib,re,sys
+          l=open(sys.argv[1],encoding="utf-8").read().splitlines()
+          i=l.index("jobs:")
+          b=[x for x in l[:i] if x.strip() and not x[0].isspace() and not x.startswith("#")]
+          m=[x for x in b if not re.fullmatch(r"(name|on|concurrency|permissions):(\s.*)?",x)]
+          m and sys.exit("líneas de nivel superior fuera de la lista: "+" | ".join(m))
+          any("&" in x for x in l[:i] if not x.lstrip().startswith("#")) and sys.exit("ancla YAML antes de jobs:")
+          rol=re.compile(r"\s*role-to-assume:\s*arn:aws:iam::[0-9]{12}:role/CertaintyOwnerGateRead\s*")
+          u=[x for x in l[i:] if x.strip() and not x.lstrip().startswith("#") and not rol.fullmatch(x)]
+          print(hashlib.sha256("\n".join(u).encode()).hexdigest())' .github/workflows/owner-gate.yml)"
           if [ "$ACTUAL" != "$ESPERADA" ]; then
             echo "::error::los pasos de owner-gate.yml de main cambiaron (huella $ACTUAL, esperada $ESPERADA): actualizar owner-gate-infra-cuenta.yml de FaroNovaCorp/.github y mover el sha del ruleset (fail-closed)."
             exit 1
