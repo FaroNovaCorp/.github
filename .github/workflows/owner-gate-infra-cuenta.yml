@@ -1,0 +1,252 @@
+name: owner-gate-obligatorio
+
+# P-1162 pieza 6 · F4 (TSK-20261203T231707-v6ul). Workflow obligatorio de FaroNovaCorp/infra-cuenta.
+# Lo exige un ruleset de organización (`repository_name: [infra-cuenta]`, rama por defecto, regla
+# `workflows`) fijado por el sha de este repo. Cierra la forja del check: un PR que agrega otro
+# workflow con un job `owner-gate` ya no basta; esta corrida sale de este archivo en ese sha.
+# Plan (infra-cuenta): infra/account/docs/planes-de-trabajo/pendientes/p1162-firma-al-decidir/plan.md
+# Runbook (infra-cuenta): infra/account/docs/operacional/owner-gate.md
+#
+# Fino: la lógica vive en `main` de infra-cuenta (`scripts/owner-gate.py` y sus módulos). Este
+# archivo corre los mismos pasos que `.github/workflows/owner-gate.yml` de infra-cuenta, con el
+# código de su `main`.
+# - Candados: el sha del ruleset (este archivo) y `main` de infra-cuenta (código y rol). Cambiar
+#   este archivo no cambia el check hasta que un owner de la organización mueva ese sha (owners: los
+#   mismos que mergean a `main` de infra-cuenta).
+# - Nunca hace checkout ni ejecuta nada del PR: código y rol salen de `main` de infra-cuenta; lista,
+#   patch, contenidos, PR cerrados y comentarios, por API como dato. Datos del PR solo por `env:`.
+# - Rol leído de `main` de infra-cuenta (su `owner-gate.yml`): este repo es público, sin ARN ni
+#   cuenta. Ninguna o varias líneas → falla cerrado.
+# - `on: pull_request`: `sub` medido (M1, 4-dic-2026) = `…:pull_request`, el que ya acepta la
+#   confianza de `CertaintyOwnerGateRead`. Sin cambio de confianza.
+# - Sin `concurrency`: el grupo se comparte con los workflows de infra-cuenta (M1: con la misma clave
+#   se canceló la corrida obligatoria y el PR quedó BLOCKED). La doc de rulesets lo desaconseja.
+# - Filtro de rama que no existe: en este repo nunca corre. La regla `workflows` ignora los filtros
+#   del archivo (M1: corrió con `branches` que no casaban) y lo corre en infra-cuenta.
+# - Repo, evento o base distintos de infra-cuenta · `pull_request` · `main` → falla cerrado.
+# - Deriva: los pasos son copia de los de `owner-gate.yml` de main. Un paso fija su huella (desde
+#   `jobs:`, sin comentarios, líneas vacías ni la del rol); si main cambia esos pasos, rojo hasta
+#   actualizar este archivo y mover el sha (runbook, § F4). Un subcomando o argumento que ya no
+#   existe en el script también da rojo.
+# - Acciones por tag con su entrada en `actions.lock` (convención de este repo, `gh actions-lock`).
+#   Sin medir qué lockfile lee la corrida obligatoria: antes de «Require lockfile» en Active, Policy
+#   insights sin «would block» de este workflow (runbook, § F4).
+# - infra-cuenta sin Merge Queue: sin `merge_group`. Con cola, adaptar antes de activarla.
+
+on:
+  pull_request:
+    branches: [owner-gate-obligatorio-no-corre-en-este-repo]
+    types: [opened, reopened, synchronize]
+
+# `pull-requests` e `issues` de lectura: PR cerrados de la rama `dec/` y comentarios del PR
+# (constancia). Un 403 o una página que falta → falla cerrado, nunca lista vacía.
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: read
+  issues: read
+
+jobs:
+  owner-gate-obligatorio:
+    name: owner-gate-obligatorio
+    runs-on: ubuntu-latest
+    # Normal: ~30 s (API + tarball de la merge-base). Tope por un paso de red colgado.
+    timeout-minutes: 10
+    steps:
+      - name: Solo PRs a main de FaroNovaCorp/infra-cuenta (fail-closed)
+        env:
+          REPO: ${{ github.repository }}
+          EVENTO: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$REPO" != "FaroNovaCorp/infra-cuenta" ] || [ "$EVENTO" != "pull_request" ] \
+             || [ "$BASE_REF" != "main" ]; then
+            echo "::error::solo para PRs a main de FaroNovaCorp/infra-cuenta (repo '$REPO', evento '$EVENTO', base '$BASE_REF'): fail-closed."
+            exit 1
+          fi
+
+      # `main` de infra-cuenta, nunca el head ni el merge del PR: de ahí salen el gate y el rol.
+      - name: Checkout de main de infra-cuenta (nunca del PR)
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      # Huella de los pasos de `owner-gate.yml` de main (desde `jobs:`, sin comentarios, líneas
+      # vacías ni la línea del rol). Distinta → main cambió lo que este archivo copia: rojo.
+      - name: Deriva frente a owner-gate.yml de main (fail-closed)
+        env:
+          ESPERADA: 46378f7388359ec2d5c8db7eb6531553825778bcdf9e0bdf66cb1d416082fc10
+        run: |
+          set -euo pipefail
+          ACTUAL="$(python3 -I -c 'import hashlib,sys; l=open(sys.argv[1],encoding="utf-8").read().splitlines(); l=l[l.index("jobs:"):]; u=[x for x in l if x.strip() and not x.lstrip().startswith("#") and "role-to-assume:" not in x]; print(hashlib.sha256("\n".join(u).encode()).hexdigest())' .github/workflows/owner-gate.yml)"
+          if [ "$ACTUAL" != "$ESPERADA" ]; then
+            echo "::error::los pasos de owner-gate.yml de main cambiaron (huella $ACTUAL, esperada $ESPERADA): actualizar owner-gate-infra-cuenta.yml de FaroNovaCorp/.github y mover el sha del ruleset (fail-closed)."
+            exit 1
+          fi
+          echo "Pasos de owner-gate.yml de main: huella esperada."
+
+      - name: Qué cambia el PR (API compare, sha fijos)
+        id: scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTOR: ${{ github.event.pull_request.user.login }}
+          RAMA: ${{ github.event.pull_request.head.ref }}
+          MODO_VAR: ${{ vars.OWNER_GATE_CARRILES }}
+        run: |
+          set -euo pipefail
+          echo "Gate de main de infra-cuenta en $(git rev-parse HEAD)."
+          if ! [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha base inválido: '$BASE_SHA' (fail-closed)."
+            exit 1
+          fi
+          ASUNTO="$(python3 scripts/owner-gate.py asunto --pr "$PR" --head "$HEAD_SHA")"
+          echo "asunto=$ASUNTO" >> "$GITHUB_OUTPUT"
+          COMPARE="$(mktemp "$RUNNER_TEMP/compare.XXXXXX")"
+          PIDEN="$(mktemp "$RUNNER_TEMP/piden.XXXXXX")"
+          # Sin `--paginate`: compare pagina commits; los archivos (tope 300) vienen en la primera
+          # página. Si la API falla, `{}`: el script lo lee como lista ilegible y pide firma.
+          if ! gh api "repos/$REPO/compare/${BASE_SHA}...${HEAD_SHA}" > "$COMPARE"; then
+            echo "::warning::no pude leer el diff por la API: se pide firma (fail-closed)."
+            echo '{}' > "$COMPARE"
+          fi
+          python3 scripts/owner-gate.py clasificar --compare-json "$COMPARE" --autor "$AUTOR" > "$PIDEN"
+          if [ -s "$PIDEN" ]; then
+            GATED=true
+            echo "Piden firma de owner (asunto $ASUNTO):"; sed 's/^/  - /' "$PIDEN"
+          else
+            GATED=false
+            echo "Solo doc o propagación: no pide firma por ruta."
+          fi
+          echo "gated=$GATED" >> "$GITHUB_OUTPUT"
+
+          # P-1162: carril, como dato. En sombra un fallo aquí no toca el resultado de hoy.
+          MODO=sombra
+          if [ "$MODO_VAR" = "activo" ]; then MODO=activo; fi
+          echo "modo=$MODO" >> "$GITHUB_OUTPUT"
+          BUNDLE="$(mktemp "$RUNNER_TEMP/bundle.XXXXXX")"
+          CARRIL="$RUNNER_TEMP/carril.json"
+          if ! timeout 240 python3 scripts/owner-gate.py recolectar --repo "$REPO" --base "$BASE_SHA" \
+                 --head "$HEAD_SHA" --autor "$AUTOR" --compare-json "$COMPARE" --salida "$BUNDLE" \
+             || ! timeout 60 python3 scripts/owner-gate.py carril --bundle "$BUNDLE" --modo "$MODO" > "$CARRIL"; then
+            echo "::warning::no pude calcular el carril (en activo: falla cerrado)."
+            echo '{"carril": "ERROR", "tipos": [], "motivos": [], "rutas_duda": []}' > "$CARRIL"
+          fi
+          NOMBRE="$(jq -r '.carril // "ERROR"' "$CARRIL" 2>/dev/null || echo ERROR)"
+          echo "Carril: $NOMBRE"
+          ES_DEC=false
+          if [[ "$RAMA" =~ ^dec/[a-z0-9][a-z0-9-]{2,58}$ ]] && [ "$NOMBRE" = "FIRMA" ]; then ES_DEC=true; fi
+          echo "es_dec=$ES_DEC" >> "$GITHUB_OUTPUT"
+          if [ "$MODO" = "activo" ]; then
+            case "$NOMBRE" in FIRMA|SOBRE_SHA) NECESITA=true ;; *) NECESITA=false ;; esac
+          else
+            NECESITA="$GATED"
+          fi
+          echo "necesita_aws=$NECESITA" >> "$GITHUB_OUTPUT"
+
+      # Una sola línea `role-to-assume:` con el ARN de CertaintyOwnerGateRead en el owner-gate.yml de
+      # `main`. Cero o varias → falla cerrado.
+      - name: Rol de lectura, leído de main de infra-cuenta
+        id: rol
+        if: steps.scan.outputs.necesita_aws == 'true'
+        run: |
+          set -euo pipefail
+          ARNS="$(sed -n 's#^[[:space:]]*role-to-assume:[[:space:]]*\(arn:aws:iam::[0-9]\{12\}:role/CertaintyOwnerGateRead\)[[:space:]]*$#\1#p' \
+            .github/workflows/owner-gate.yml)"
+          if [ "$(printf '%s' "$ARNS" | grep -c '^arn:')" -ne 1 ]; then
+            echo "::error::no hay exactamente un rol CertaintyOwnerGateRead en owner-gate.yml de main (fail-closed)."
+            exit 1
+          fi
+          echo "arn=$ARNS" >> "$GITHUB_OUTPUT"
+
+      # El rol solo tiene `dynamodb:Query` sobre la tabla.
+      - name: Credenciales de AWS (solo Query sobre owner-authorizations)
+        if: steps.scan.outputs.necesita_aws == 'true'
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ steps.rol.outputs.arn }}
+          aws-region: us-east-1
+
+      # Igual que en infra-cuenta: lectura consistente sobre la tabla base, todas las páginas, hora
+      # del header `Date` de AWS. En sombra el job sale con el resultado de hoy; en activo, con el
+      # del carril. `bash -e {0}` (paso sin `shell:`): `set +e` y cada código se captura a mano.
+      # `RC_SHA=-1` = no consultada.
+      - name: Verificar la firma (en vivo, fail-closed)
+        if: always() && steps.scan.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ASUNTO: ${{ steps.scan.outputs.asunto }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RAMA: ${{ github.event.pull_request.head.ref }}
+          REPO_HEAD: ${{ github.event.pull_request.head.repo.full_name }}
+          MODO: ${{ steps.scan.outputs.modo }}
+          NECESITA: ${{ steps.scan.outputs.necesita_aws }}
+          ES_DEC: ${{ steps.scan.outputs.es_dec }}
+        run: |
+          set +e
+          set -uo pipefail
+          CARRIL="$RUNNER_TEMP/carril.json"
+          consultar() {
+            VALORES="$(jq -cn --arg a "$1" '{":a": {"S": $a}}')"
+            aws dynamodb query --table-name owner-authorizations \
+              --key-condition-expression 'asunto_id = :a' \
+              --expression-attribute-values "$VALORES" \
+              --consistent-read --output json > "$2"
+          }
+          RC_SHA=-1
+          DECISION=""
+          SALIDA_SHA="$RUNNER_TEMP/salida-sha.txt"
+          : > "$SALIDA_SHA"
+          if [ "$NECESITA" = "true" ]; then
+            QUERY="$(mktemp "$RUNNER_TEMP/query.XXXXXX")"
+            FECHA="$(curl -sS -I --max-time 20 https://dynamodb.us-east-1.amazonaws.com/ \
+              | tr -d '\r' | sed -n 's/^[Dd][Aa][Tt][Ee]: //p' | head -n 1)"
+            if consultar "$ASUNTO" "$QUERY"; then
+              python3 scripts/owner-gate.py verificar --query-json "$QUERY" \
+                --asunto-id "$ASUNTO" --fecha-http "$FECHA" --pr "$PR" > "$SALIDA_SHA" 2>&1
+              RC_SHA=$?
+              [ "$RC_SHA" -eq 0 ] || RC_SHA=1
+            else
+              echo "::error::NO VERIFICADO = NO AUTORIZADO: la query de la firma falló." > "$SALIDA_SHA"
+              RC_SHA=1
+            fi
+            if [ "$ES_DEC" = "true" ]; then
+              CERRADOS="$(mktemp "$RUNNER_TEMP/cerrados.XXXXXX")"
+              COMENTARIOS="$(mktemp "$RUNNER_TEMP/comentarios.XXXXXX")"
+              QDEC="$(mktemp "$RUNNER_TEMP/qdec.XXXXXX")"
+              SLUG="${RAMA#dec/}"
+              python3 scripts/owner-gate.py datos-decision --repo "$REPO" --pr "$PR" --rama "$RAMA" \
+                --cerrados "$CERRADOS" --comentarios "$COMENTARIOS"
+              consultar "decision-infra-cuenta-$SLUG" "$QDEC" || echo '{}' > "$QDEC"
+              # Su código no se usa: manda la línea `decisión: <MOTIVO> · …`; sin ella, NO_VERIFICADO.
+              SALIDA="$(python3 scripts/owner-gate.py verificar-decision --carril "$CARRIL" \
+                --query-json "$QDEC" --fecha-http "$FECHA" --rama "$RAMA" --repo-head "$REPO_HEAD" \
+                --repo "$REPO" --head "$HEAD_SHA" --cerrados "$CERRADOS" --comentarios "$COMENTARIOS")"
+              echo "$SALIDA"
+              DECISION="$(printf '%s\n' "$SALIDA" | sed -n 's/^decisión: \([A-Z_][A-Z_]*\) · .*/\1/p' | head -n 1)"
+              [ -n "$DECISION" ] || DECISION="NO_VERIFICADO"
+            fi
+          fi
+          # Activo con decisión VIGENTE: el rojo de la firma sobre sha no es el veredicto → aviso.
+          if [ "$MODO" = "activo" ] && [ "$DECISION" = "VIGENTE" ]; then
+            sed 's/^::error::/::notice::/' "$SALIDA_SHA"
+          else
+            cat "$SALIDA_SHA"
+          fi
+          RESUMEN="$(mktemp "$RUNNER_TEMP/resumen.XXXXXX")"
+          python3 scripts/owner-gate.py resumen --modo "$MODO" --carril "$CARRIL" \
+            --rc-sha="$RC_SHA" --decision "$DECISION" > "$RESUMEN"
+          RC_RESUMEN=$?
+          cat "$RESUMEN" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RESUMEN"
+          if [ "$MODO" = "activo" ]; then exit "$RC_RESUMEN"; fi
+          # Sombra = resultado de hoy: rojo solo si se consultó y no hay firma VIGENTE.
+          if [ "$RC_SHA" -eq 1 ]; then exit 1; fi
+          exit 0
