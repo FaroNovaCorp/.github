@@ -84,8 +84,10 @@ jobs:
           ACTUAL="$(python3 -I -c 'import hashlib,re,sys
           l=open(sys.argv[1],encoding="utf-8").read().splitlines()
           i=l.index("jobs:")
-          k={m.group(1) for x in l[:i] if (m:=re.match(r"([A-Za-z_-]+):",x))}
-          k<={"name","on","concurrency","permissions"} or sys.exit("claves de nivel superior fuera de la lista: "+",".join(sorted(k)))
+          b=[x for x in l[:i] if x.strip() and not x[0].isspace() and not x.startswith("#")]
+          m=[x for x in b if not re.fullmatch(r"(name|on|concurrency|permissions):(\s.*)?",x)]
+          m and sys.exit("líneas de nivel superior fuera de la lista: "+" | ".join(m))
+          any("&" in x for x in l[:i] if not x.lstrip().startswith("#")) and sys.exit("ancla YAML antes de jobs:")
           rol=re.compile(r"\s*role-to-assume:\s*arn:aws:iam::[0-9]{12}:role/CertaintyOwnerGateRead\s*")
           u=[x for x in l[i:] if x.strip() and not x.lstrip().startswith("#") and not rol.fullmatch(x)]
           print(hashlib.sha256("\n".join(u).encode()).hexdigest())' .github/workflows/owner-gate.yml)"
