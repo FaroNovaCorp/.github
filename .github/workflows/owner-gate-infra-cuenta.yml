@@ -10,8 +10,9 @@ name: owner-gate-obligatorio
 # Fino: la lógica vive en `main` de infra-cuenta (`scripts/owner-gate.py` y sus módulos). Este
 # archivo corre los mismos pasos que `.github/workflows/owner-gate.yml` de infra-cuenta, con el
 # código de su `main`.
-# - Candado: el sha del ruleset. Cambiar este archivo no cambia el check hasta que un owner de la
-#   organización mueva ese sha (owners: los mismos que mergean a `main` de infra-cuenta).
+# - Candados: el sha del ruleset (este archivo) y `main` de infra-cuenta (código y rol). Cambiar
+#   este archivo no cambia el check hasta que un owner de la organización mueva ese sha (owners: los
+#   mismos que mergean a `main` de infra-cuenta).
 # - Nunca hace checkout ni ejecuta nada del PR: código y rol salen de `main` de infra-cuenta; lista,
 #   patch, contenidos, PR cerrados y comentarios, por API como dato. Datos del PR solo por `env:`.
 # - Rol leído de `main` de infra-cuenta (su `owner-gate.yml`): este repo es público, sin ARN ni
@@ -23,8 +24,13 @@ name: owner-gate-obligatorio
 # - Filtro de rama que no existe: en este repo nunca corre. La regla `workflows` ignora los filtros
 #   del archivo (M1: corrió con `branches` que no casaban) y lo corre en infra-cuenta.
 # - Repo, evento o base distintos de infra-cuenta · `pull_request` · `main` → falla cerrado.
-# - Acoplado a la interfaz de `scripts/owner-gate.py`: si cambian sus subcomandos o argumentos, esta
-#   corrida falla cerrado hasta actualizar este archivo y mover el sha (runbook, § F4).
+# - Deriva: los pasos son copia de los de `owner-gate.yml` de main. Un paso fija su huella (desde
+#   `jobs:`, sin comentarios, líneas vacías ni la del rol); si main cambia esos pasos, rojo hasta
+#   actualizar este archivo y mover el sha (runbook, § F4). Un subcomando o argumento que ya no
+#   existe en el script también da rojo.
+# - Acciones por tag con su entrada en `actions.lock` (convención de este repo, `gh actions-lock`).
+#   Sin medir qué lockfile lee la corrida obligatoria: antes de «Require lockfile» en Active, Policy
+#   insights sin «would block» de este workflow (runbook, § F4).
 # - infra-cuenta sin Merge Queue: sin `merge_group`. Con cola, adaptar antes de activarla.
 
 on:
@@ -66,6 +72,20 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
+
+      # Huella de los pasos de `owner-gate.yml` de main (desde `jobs:`, sin comentarios, líneas
+      # vacías ni la línea del rol). Distinta → main cambió lo que este archivo copia: rojo.
+      - name: Deriva frente a owner-gate.yml de main (fail-closed)
+        env:
+          ESPERADA: 46378f7388359ec2d5c8db7eb6531553825778bcdf9e0bdf66cb1d416082fc10
+        run: |
+          set -euo pipefail
+          ACTUAL="$(python3 -I -c 'import hashlib,sys; l=open(sys.argv[1],encoding="utf-8").read().splitlines(); l=l[l.index("jobs:"):]; u=[x for x in l if x.strip() and not x.lstrip().startswith("#") and "role-to-assume:" not in x]; print(hashlib.sha256("\n".join(u).encode()).hexdigest())' .github/workflows/owner-gate.yml)"
+          if [ "$ACTUAL" != "$ESPERADA" ]; then
+            echo "::error::los pasos de owner-gate.yml de main cambiaron (huella $ACTUAL, esperada $ESPERADA): actualizar owner-gate-infra-cuenta.yml de FaroNovaCorp/.github y mover el sha del ruleset (fail-closed)."
+            exit 1
+          fi
+          echo "Pasos de owner-gate.yml de main: huella esperada."
 
       - name: Qué cambia el PR (API compare, sha fijos)
         id: scan
