@@ -78,7 +78,7 @@ jobs:
       # `permissions`. Distinta u otra clave → main cambió lo que este archivo copia: rojo.
       - name: Deriva frente a owner-gate.yml de main (fail-closed)
         env:
-          ESPERADA: 46378f7388359ec2d5c8db7eb6531553825778bcdf9e0bdf66cb1d416082fc10
+          ESPERADA: 7f07a1779202259c770cdcc8abe230ce065bfae252c235330f97f4a283b1a10c
         run: |
           set -euo pipefail
           ACTUAL="$(python3 -I -c 'import hashlib,re,sys
@@ -177,7 +177,7 @@ jobs:
       # El rol solo tiene `dynamodb:Query` sobre la tabla.
       - name: Credenciales de AWS (solo Query sobre owner-authorizations)
         if: steps.scan.outputs.necesita_aws == 'true'
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ steps.rol.outputs.arn }}
           aws-region: us-east-1
