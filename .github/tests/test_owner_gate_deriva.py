@@ -75,16 +75,28 @@ def correr(texto, esperada, esperada_versiones):
     script, _ = paso()
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, ".github", "workflows"))
-        with open(os.path.join(d, ".github", "workflows", "owner-gate.yml"), "w", encoding="utf-8") as f:
+        with open(
+            os.path.join(d, ".github", "workflows", "owner-gate.yml"),
+            "w",
+            encoding="utf-8",
+        ) as f:
             f.write(texto)
-        env = {"PATH": os.environ["PATH"], "ESPERADA": esperada, "ESPERADA_VERSIONES": esperada_versiones}
-        r = subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+        env = {
+            "PATH": os.environ["PATH"],
+            "ESPERADA": esperada,
+            "ESPERADA_VERSIONES": esperada_versiones,
+        }
+        r = subprocess.run(
+            ["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True
+        )
     return r.returncode, r.stdout + r.stderr
 
 
 def huellas(texto):
     _, salida = correr(texto, "x", "x")
-    m = re.search(r"Huella sin versiones: ([0-9a-f]{64}) · con versiones: ([0-9a-f]{64})", salida)
+    m = re.search(
+        r"Huella sin versiones: ([0-9a-f]{64}) · con versiones: ([0-9a-f]{64})", salida
+    )
     assert m, salida
     return m.group(1), m.group(2)
 
@@ -99,7 +111,9 @@ class DerivaTest(unittest.TestCase):
         self.assertNotIn("::error::", salida)
         self.assertEqual("::warning::" in salida, aviso, salida)
 
-    def rojo(self, texto, motivo=r"::error::los pasos de owner-gate\.yml de main cambiaron"):
+    def rojo(
+        self, texto, motivo=r"::error::los pasos de owner-gate\.yml de main cambiaron"
+    ):
         rc, salida = correr(texto, self.esp, self.esp_v)
         self.assertNotEqual(rc, 0, salida)
         self.assertRegex(salida, motivo)
@@ -113,7 +127,10 @@ class DerivaTest(unittest.TestCase):
         self.verde(BASE, aviso=False)
 
     def test_comentarios_y_lineas_vacias_no_cuentan(self):
-        self.verde(BASE.replace("      - name: Scan", "\n      # nota\n      - name: Scan"), aviso=False)
+        self.verde(
+            BASE.replace("      - name: Scan", "\n      # nota\n      - name: Scan"),
+            aviso=False,
+        )
 
     def test_otra_cuenta_en_el_rol_no_cuenta(self):
         self.verde(BASE.replace("000000000000", "111111111111"), aviso=False)
@@ -123,7 +140,9 @@ class DerivaTest(unittest.TestCase):
         self.verde(BASE.replace("@v6.3.0", "@v6.3.1"), aviso=True)
 
     def test_subida_mayor_y_de_dos_acciones(self):
-        self.verde(BASE.replace("@v6.3.0", "@v7.0.0").replace("@v7.0.1", "@v7.0.2"), aviso=True)
+        self.verde(
+            BASE.replace("@v6.3.0", "@v7.0.0").replace("@v7.0.1", "@v7.0.2"), aviso=True
+        )
 
     def test_subida_a_sha_con_comentario_de_tag(self):
         sha = "45666896f5d8e0f10ae255413f3a4cdd03bdc8f5"
@@ -133,13 +152,20 @@ class DerivaTest(unittest.TestCase):
         a = "      - name: Scan\n        run: python3 scripts/owner-gate.py clasificar\n"
         b = "      - uses: actions/checkout@v7.0.1\n      - name: Scan\n        run: python3 scripts/owner-gate.py clasificar\n"
         esp, esp_v = huellas(BASE.replace(a, b))
-        rc, salida = correr(BASE.replace(a, b.replace("@v7.0.1", "@v7.0.2")), esp, esp_v)
+        rc, salida = correr(
+            BASE.replace(a, b.replace("@v7.0.1", "@v7.0.2")), esp, esp_v
+        )
         self.assertEqual(rc, 0, salida)
         self.assertIn("::warning::", salida)
 
     # Lo que la huella sigue cerrando.
     def test_otra_accion_rojo(self):
-        self.rojo(BASE.replace("aws-actions/configure-aws-credentials", "evil/configure-aws-credentials"))
+        self.rojo(
+            BASE.replace(
+                "aws-actions/configure-aws-credentials",
+                "evil/configure-aws-credentials",
+            )
+        )
 
     def test_otro_repo_mismo_dueno_rojo(self):
         self.rojo(BASE.replace("actions/checkout@", "actions/checkoutx@"))
@@ -154,16 +180,26 @@ class DerivaTest(unittest.TestCase):
         self.rojo(BASE.replace("@v6.3.0", "@v6.3.0 extra"))
 
     def test_uses_entre_comillas_rojo(self):
-        self.rojo(BASE.replace("uses: actions/checkout@v7.0.1", 'uses: "actions/checkout@v7.0.2"'))
+        self.rojo(
+            BASE.replace(
+                "uses: actions/checkout@v7.0.1", 'uses: "actions/checkout@v7.0.2"'
+            )
+        )
 
     def test_accion_local_rojo(self):
         self.rojo(BASE.replace("actions/checkout@v7.0.1", "./.github/actions/checkout"))
 
     def test_env_antes_de_jobs_rojo(self):
-        self.rojo(BASE.replace("jobs:\n", "env:\n  X: 1\n\njobs:\n"), r"líneas de nivel superior fuera de la lista: env:")
+        self.rojo(
+            BASE.replace("jobs:\n", "env:\n  X: 1\n\njobs:\n"),
+            r"líneas de nivel superior fuera de la lista: env:",
+        )
 
     def test_ancla_antes_de_jobs_rojo(self):
-        self.rojo(BASE.replace("  contents: read", "  contents: &r read"), r"ancla YAML antes de jobs:")
+        self.rojo(
+            BASE.replace("  contents: read", "  contents: &r read"),
+            r"ancla YAML antes de jobs:",
+        )
 
     def test_sin_jobs_rojo(self):
         self.rojo(BASE.replace("jobs:\n", "trabajos:\n"), r"ValueError: .*not in list")
