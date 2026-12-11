@@ -42,16 +42,6 @@ GitHub factura cada job al minuto entero hacia arriba y cada job es una VM: cons
 PR en verde → `gh pr merge <N> --merge`: encola donde hay Merge Queue, mergea directo donde no. Verificar que quedó `MERGED`, no solo encolado. Expulsión de cola → `/mi-merge`, arreglar y volver a `gh pr merge <N> --merge`: `gh run rerun` NO re-encola. Única excepción, `agente-de-monitoreo` con el deploy de `main` caído por el shard 4 flaky: `gh run rerun --failed` sobre el MISMO SHA, sin re-encolar.
 <!-- END snippet:flujo-merges -->
 
-<!-- BEGIN snippet:flujo-secretos hash:7c29649bbcbd454fa1f3999e02104fa2 -->
-## Flujo de entrega de secretos a una sesión de Claude Code
-
-> Propagado desde `recursos-compartidos/snippets/flujo-secretos.md`; no editar aquí. Texto completo: [flujo-secretos.md](https://github.com/FaroNovaCorp/recursos-compartidos/blob/main/docs/estandares/flujo-secretos.md).
-
-Dentro de una sesión de Claude Code no se lee el valor de un secreto, tampoco con `!` ni con `$( )`: queda en la transcripción. El candado `secretos-en-sesion-guard` niega las lecturas por API de Secrets Manager que detecta en los comandos del agente. Leerlo a mano: tu terminal, fuera de Claude Code. Un flujo que lo necesita: el script fijo del repo, que lo lee por dentro y no lo imprime, o (5). Probar con el servicio real = correr el código de la app, que lee la llave por dentro.
-
-Un secreto nunca se pega en el chat, ni citado, ni «solo para verificar». (1) Código TOTP/MFA: no es secreto; se teclea directo en la ventana de la sesión que lo necesita; antes se le dice en cuál (nombre y color); nadie lo relaya. (2) Secreto persistente: a AWS Secrets Manager con el prefijo `!`, del portapapeles a stdin: `! rtk proxy bash -c 'set -o pipefail; pbpaste | aws secretsmanager create-secret --name <ruta> --secret-string file:///dev/stdin --region us-east-1'` (requiere admin por `assume-role` con MFA desde el profile BASE). (3) Comando largo: la sesión lo escribe a `/tmp/<propósito>.sh` y el developer corre una línea corta; solo argumentos efímeros (un MFA sí, un secreto persistente jamás), las credenciales temporales mueren con el script y este imprime solo resultados no sensibles. (4) Después, copiar otra cosa: macOS guarda historial del portapapeles. En macOS 26+, además, borrar la entrada de la llave del historial de portapapeles de Spotlight, o tenerlo apagado: copiar otra cosa no la saca de ahí. A mano; sin comando oficial (medido en macOS 27.2.1): Ajustes del Sistema → Spotlight → «Resultados del portapapeles» → botón «Borrar el historial del portapapeles». Apagar «Resultados del portapapeles» también vale, pero no está medido que borre lo ya guardado: con la llave ya copiada, el botón. (5) Usar sin ver: `python3 -I .claude/scripts/usar-llave.py <secreto> <VAR> -- <programa>`; la llave va solo al programa y su salida sale tapada. Mostrarla, nunca: stdout, archivo, `echo`, `printenv`, `set -x`, `-v`, `--debug`. Llaves delicadas: tu admin con MFA, como hoy. No tapa un formato que no conoce ni lo que el programa escribe en archivos; límites y salidas (64-77), en el estándar.
-<!-- END snippet:flujo-secretos -->
-
 <!-- BEGIN snippet:merge-only hash:c2daffaaafbda196fd3ca0c9e8e1fe36 -->
 ## Política de merge: solo merge commit
 
