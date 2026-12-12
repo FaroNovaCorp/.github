@@ -8,3 +8,20 @@ blast-radius.md
 # su propio caller (secret-scan-self.yml) lo invoca por ruta local, no via un
 # caller pineado a SHA como los 6 repos consumidores listados en el snippet.
 secret-scan-canonico.md
+
+# Este repo es público: las instrucciones internas del equipo no se copian aquí.
+# Un snippet nuevo se copia por defecto; si es interno, va en esta lista antes de
+# correr propagar.sh.
+acceso-google-empresa.md
+cliente-ve-solo-lo-real.md
+configuracion-del-equipo.md
+cuando-escalar-a-david.md
+escribir-en-produccion.md
+estilo-compacto.md
+flujo-secretos.md
+formularios-y-fugas-de-datos.md
+paralelismo-local.md
+playwright-navegador.md
+registro-trabajo.md
+rtk-salida-programatica.md
+uso-de-jev.md
