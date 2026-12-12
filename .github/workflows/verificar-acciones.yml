@@ -34,7 +34,7 @@ name: verificar-acciones
 #   lockfile esté completo lo comprueba `--verify`. Una acción de terceros que por
 #   dentro use una rama, o un commit que ya no está en ninguna rama, da rojo
 #   (27-nov: 0 casos en las entradas de los 18 repos).
-# Plan: docs/planes-de-trabajo/pendientes/proteccion-commits-impostores/plan.md
+# El plan vive en recursos-compartidos.
 # Tests: python3 -m unittest discover -s .github/tests -p 'test_*.py'
 
 on:
