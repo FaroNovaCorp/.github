@@ -93,7 +93,7 @@ git config --get remote.origin.url 2>/dev/null | grep -qE '[:/](FaroNovaDevs|Far
 #
 # Antes habia un `case` con cinco emails hardcodeados. Eso mantenia una segunda
 # fuente de verdad en paralelo a coordination_developers y se desincronizaba en cada
-# alta: el primer developer de Linux del equipo (nf.celis@faronova.co) no matcheaba
+# alta: el primer developer de Linux del equipo no matcheaba
 # ningun patron, caia en `*)` y salia sin inyectar nada. Agregar su email lo arreglaba
 # ese dia y lo volvia a romper con el siguiente developer.
 #
